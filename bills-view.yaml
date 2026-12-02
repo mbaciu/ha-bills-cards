@@ -1,0 +1,53 @@
+# Example dashboard view: Edit dashboard -> + Add view -> ⋮ Edit in YAML, paste.
+title: Bills
+path: bills
+icon: mdi:receipt-text-outline
+type: sections
+max_columns: 2
+sections:
+- type: grid
+  cards:
+  - type: heading
+    heading: This month
+    heading_style: title
+    icon: mdi:calendar-month
+  - type: custom:button-card
+    template: bills_agenda
+    grid_options:
+      columns: 12
+- type: grid
+  cards:
+  - type: heading
+    heading: Utilities
+    heading_style: title
+    icon: mdi:home-lightning-bolt-outline
+  - type: custom:button-card
+    template: bills_utility
+    variables:
+      provider: ppc
+    grid_options:
+      columns: 12
+  - type: custom:button-card
+    template: bills_utility
+    variables:
+      provider: aqua
+    grid_options:
+      columns: 12
+  - type: custom:button-card
+    template: bills_utility
+    variables:
+      provider: retim
+    grid_options:
+      columns: 12
+  - type: custom:button-card
+    template: bills_utility
+    variables:
+      provider: orange
+    grid_options:
+      columns: 12
+  - type: custom:button-card
+    template: bills_utility
+    variables:
+      provider: digi
+    grid_options:
+      columns: 12

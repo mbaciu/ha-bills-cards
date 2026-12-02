@@ -1,0 +1,2668 @@
+# Button-card templates for the Romanian bills integrations (RETIM, Aqua Dumbrăvița, PPC Energy,
+# Orange Romania, Digi Romania). Requires custom:button-card (HACS: "button-card").
+# Paste under `button_card_templates:` in your dashboard's raw configuration editor.
+# Colours come from optional --house-* theme variables and fall back to Home Assistant's own.
+# Entities are found by entity-id SUFFIX, so ids with area prefixes still work.
+bills_agenda:
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  show_state: false
+  tap_action:
+    action: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+       return action && action.url ? 'url' : 'none'; ]]]
+    url_path: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+       return action && action.url ? action.url : ''; ]]]
+    haptic: medium
+  hold_action:
+    action: none
+  styles:
+    card:
+    - &id001
+      background: var(--house-card, var(--ha-card-background, var(--card-background-color)))
+    - &id002
+      border: 1px solid var(--house-edge, var(--divider-color))
+    - &id003
+      border-radius: var(--house-radius, var(--ha-card-border-radius, 12px))
+    - &id004
+      box-shadow: none
+    - &id005
+      font-family: Inter, Roboto, sans-serif
+    - padding: 12px 12px 8px
+    grid:
+    - grid-template-areas: '"hd btn" "ag ag"'
+    - grid-template-columns: minmax(0,1fr) auto
+    - row-gap: 6px
+    - align-items: center
+    custom_fields:
+      hd:
+      - justify-self: start
+      - text-align: left
+      - min-width: '0'
+      btn:
+      - justify-self: end
+      ag:
+      - justify-self: stretch
+      - text-align: left
+  custom_fields:
+    hd: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const horizon = new Date(today.getFullYear(), today.getMonth() + 1, 0);  // end of this month
+      if (horizon - today < 10 * 864e5) horizon.setMonth(horizon.getMonth() + 1, 0);  // late in the month: show next too
+      const items = [];
+      const add = (d, text, color, kind, extra) => { if (d && d >= today && d <= horizon) items.push({d, text, color, kind, extra}); };
+      P.forEach(x => { if (x.toPay > 0) items.push({d: x.dueDate || today, text: `${x.name.split(' ')[0]}: ${lei(x.toPay)} lei ${x.overdue ? 'overdue' : 'due'}`, color: x.overdue ? 'var(--house-bad, var(--error-color))' : 'var(--house-warn, var(--warning-color))', kind: 'pay', extra: 'Plătește'}); });
+      if (!aqua.index.sent) {
+        if (aqua.index.start && aqua.index.start > today) add(aqua.index.start, 'Water meter reading opens', '#5fb8f0', 'info', `until ${aqua.index.end ? aqua.index.end.getDate() : 25}`);
+        add(aqua.index.end, aqua.index.open ? 'Last day to send the water reading' : 'Last day for the water reading', '#5fb8f0', aqua.index.open ? 'index' : 'info', `${days(aqua.index.end)} days left`);
+      }
+      P.forEach(x => add(x.nextInvoice, `${x.name.split(' ')[0]} invoice expected`, x.color, 'info', ''));
+      items.sort((a, b) => (a.kind === 'pay' ? -1 : 0) - (b.kind === 'pay' ? -1 : 0) || a.d - b.d);
+
+      const title = today.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'long'});
+      const upcoming = items.filter(i => i.kind !== 'pay').length;
+      const line = totalToPay > 0 ? `${lei(totalToPay)} lei to pay` + (upcoming ? ` · ${upcoming} coming up` : '')
+        : `Nothing to pay` + (upcoming ? ` · ${upcoming} coming up` : '');
+      return `<div style="font-size:19px;font-weight:700;letter-spacing:-.01em;color:var(--house-text, var(--primary-text-color))">${title}</div>
+      <div style="font-size:12.5px;color:var(--house-muted, var(--secondary-text-color))">${line}</div>`;
+      ]]]
+    btn: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      if (!action) return `<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:5px 10px;border-radius:999px;background:rgba(127,217,156,.16);color:var(--house-ok, var(--success-color))"><ha-icon icon="mdi:check" style="--mdc-icon-size:15px"></ha-icon>All paid</span>`;
+      const bg = action.warn ? 'var(--house-warn, var(--warning-color))' : 'var(--house-accent, var(--primary-color))';
+      const fg = action.warn ? '#1b1006' : 'var(--house-on-accent, var(--text-primary-color))';
+      const icon = action.kind === 'pay' ? 'mdi:credit-card-outline' : 'mdi:counter';
+      return `<span style="display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:8px 12px;border-radius:10px;background:${bg};color:${fg};white-space:nowrap"><ha-icon icon="${icon}" style="--mdc-icon-size:17px"></ha-icon>${action.label}</span>`;
+      ]]]
+    ag: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const horizon = new Date(today.getFullYear(), today.getMonth() + 1, 0);  // end of this month
+      if (horizon - today < 10 * 864e5) horizon.setMonth(horizon.getMonth() + 1, 0);  // late in the month: show next too
+      const items = [];
+      const add = (d, text, color, kind, extra) => { if (d && d >= today && d <= horizon) items.push({d, text, color, kind, extra}); };
+      P.forEach(x => { if (x.toPay > 0) items.push({d: x.dueDate || today, text: `${x.name.split(' ')[0]}: ${lei(x.toPay)} lei ${x.overdue ? 'overdue' : 'due'}`, color: x.overdue ? 'var(--house-bad, var(--error-color))' : 'var(--house-warn, var(--warning-color))', kind: 'pay', extra: 'Plătește'}); });
+      if (!aqua.index.sent) {
+        if (aqua.index.start && aqua.index.start > today) add(aqua.index.start, 'Water meter reading opens', '#5fb8f0', 'info', `until ${aqua.index.end ? aqua.index.end.getDate() : 25}`);
+        add(aqua.index.end, aqua.index.open ? 'Last day to send the water reading' : 'Last day for the water reading', '#5fb8f0', aqua.index.open ? 'index' : 'info', `${days(aqua.index.end)} days left`);
+      }
+      P.forEach(x => add(x.nextInvoice, `${x.name.split(' ')[0]} invoice expected`, x.color, 'info', ''));
+      items.sort((a, b) => (a.kind === 'pay' ? -1 : 0) - (b.kind === 'pay' ? -1 : 0) || a.d - b.d);
+
+      const muted = 'var(--house-muted, var(--secondary-text-color))', ink = 'var(--house-text, var(--primary-text-color))';
+      const dayCell = (d, isToday) => `<div style="width:42px;text-align:center;line-height:1.05;padding:4px 0;border-radius:10px;${isToday ? 'background:var(--house-accent, var(--primary-color));color:var(--house-on-accent, var(--text-primary-color));' : ''}">
+      <b style="display:block;font-size:16px">${d.getDate()}</b><span style="font-size:10px;text-transform:uppercase;${isToday ? '' : `color:${muted}`}">${d.toLocaleDateString('en-GB', {weekday: 'short'})}</span></div>`;
+      const row = (d, isToday, text, color, extra, strong) => `<div style="display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--house-edge, var(--divider-color))">
+      ${dayCell(d, isToday)}<div style="text-align:left;font-size:13.5px;color:${strong ? color : ink};font-weight:${strong ? 700 : 500};min-width:0">${color && !strong ? `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${color};margin-right:7px"></span>` : ''}${text}</div>
+      <span style="font-size:12px;color:${muted};white-space:nowrap">${extra || ''}</span></div>`;
+      let out = row(today, true, totalToPay > 0 ? 'Today' : 'Today · all paid', null, '', false);
+      items.forEach(i => { out += row(i.d, +i.d === +today, i.text, i.color, i.extra, i.kind === 'pay'); });
+      if (!items.length) out += `<div style="font-size:12.5px;color:${muted};padding:8px 0 2px">Nothing else this month.</div>`;
+      return `<div style="margin-top:2px">${out.replace('border-top:1px solid', 'border-top:0 solid')}</div>`;
+      ]]]
+bills_utility:
+  variables:
+    provider: ppc
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  show_state: false
+  tap_action:
+    action: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const key = variables.provider || 'ppc';
+      const x = {retim, aqua, ppc, orange, digi}[key];
+      const meta = {ppc: {title: 'Electricity · PPC', icon: 'mdi:lightning-bolt'}, aqua: {title: 'Water · Aqua', icon: 'mdi:water'}, retim: {title: 'Waste · RETIM', icon: 'mdi:trash-can-outline'},
+                    orange: {title: 'Mobile · Orange', icon: 'mdi:cellphone'}, digi: {title: 'Internet & TV · Digi', icon: 'mdi:router-wireless'}}[key];
+      const cons = key === 'ppc' ? E('ppc_energy_last_consumption') : key === 'aqua' ? E('aqua_dumbravita_last_consumption') : (key === 'orange' || key === 'digi') ? x.latestEnt : null;
+      const idx = aqua.index;
+      const indexAction = key === 'aqua' && idx.open && !idx.sent && idx.url;
+      const go = x.toPay > 0 ? x.payUrl : indexAction ? idx.url : (x.pdfUrl || x.payUrl);
+      const fmtN = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('ro-RO', {maximumFractionDigits: d});
+       return go ? 'url' : 'none'; ]]]
+    url_path: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const key = variables.provider || 'ppc';
+      const x = {retim, aqua, ppc, orange, digi}[key];
+      const meta = {ppc: {title: 'Electricity · PPC', icon: 'mdi:lightning-bolt'}, aqua: {title: 'Water · Aqua', icon: 'mdi:water'}, retim: {title: 'Waste · RETIM', icon: 'mdi:trash-can-outline'},
+                    orange: {title: 'Mobile · Orange', icon: 'mdi:cellphone'}, digi: {title: 'Internet & TV · Digi', icon: 'mdi:router-wireless'}}[key];
+      const cons = key === 'ppc' ? E('ppc_energy_last_consumption') : key === 'aqua' ? E('aqua_dumbravita_last_consumption') : (key === 'orange' || key === 'digi') ? x.latestEnt : null;
+      const idx = aqua.index;
+      const indexAction = key === 'aqua' && idx.open && !idx.sent && idx.url;
+      const go = x.toPay > 0 ? x.payUrl : indexAction ? idx.url : (x.pdfUrl || x.payUrl);
+      const fmtN = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('ro-RO', {maximumFractionDigits: d});
+       return go || ''; ]]]
+    haptic: light
+  double_tap_action:
+    action: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const key = variables.provider || 'ppc';
+      const x = {retim, aqua, ppc, orange, digi}[key];
+      const meta = {ppc: {title: 'Electricity · PPC', icon: 'mdi:lightning-bolt'}, aqua: {title: 'Water · Aqua', icon: 'mdi:water'}, retim: {title: 'Waste · RETIM', icon: 'mdi:trash-can-outline'},
+                    orange: {title: 'Mobile · Orange', icon: 'mdi:cellphone'}, digi: {title: 'Internet & TV · Digi', icon: 'mdi:router-wireless'}}[key];
+      const cons = key === 'ppc' ? E('ppc_energy_last_consumption') : key === 'aqua' ? E('aqua_dumbravita_last_consumption') : (key === 'orange' || key === 'digi') ? x.latestEnt : null;
+      const idx = aqua.index;
+      const indexAction = key === 'aqua' && idx.open && !idx.sent && idx.url;
+      const go = x.toPay > 0 ? x.payUrl : indexAction ? idx.url : (x.pdfUrl || x.payUrl);
+      const fmtN = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('ro-RO', {maximumFractionDigits: d});
+       return cons ? 'more-info' : 'none'; ]]]
+    entity: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const key = variables.provider || 'ppc';
+      const x = {retim, aqua, ppc, orange, digi}[key];
+      const meta = {ppc: {title: 'Electricity · PPC', icon: 'mdi:lightning-bolt'}, aqua: {title: 'Water · Aqua', icon: 'mdi:water'}, retim: {title: 'Waste · RETIM', icon: 'mdi:trash-can-outline'},
+                    orange: {title: 'Mobile · Orange', icon: 'mdi:cellphone'}, digi: {title: 'Internet & TV · Digi', icon: 'mdi:router-wireless'}}[key];
+      const cons = key === 'ppc' ? E('ppc_energy_last_consumption') : key === 'aqua' ? E('aqua_dumbravita_last_consumption') : (key === 'orange' || key === 'digi') ? x.latestEnt : null;
+      const idx = aqua.index;
+      const indexAction = key === 'aqua' && idx.open && !idx.sent && idx.url;
+      const go = x.toPay > 0 ? x.payUrl : indexAction ? idx.url : (x.pdfUrl || x.payUrl);
+      const fmtN = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('ro-RO', {maximumFractionDigits: d});
+       return cons ? cons.entity_id : ''; ]]]
+  hold_action:
+    action: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const key = variables.provider || 'ppc';
+      const x = {retim, aqua, ppc, orange, digi}[key];
+      const meta = {ppc: {title: 'Electricity · PPC', icon: 'mdi:lightning-bolt'}, aqua: {title: 'Water · Aqua', icon: 'mdi:water'}, retim: {title: 'Waste · RETIM', icon: 'mdi:trash-can-outline'},
+                    orange: {title: 'Mobile · Orange', icon: 'mdi:cellphone'}, digi: {title: 'Internet & TV · Digi', icon: 'mdi:router-wireless'}}[key];
+      const cons = key === 'ppc' ? E('ppc_energy_last_consumption') : key === 'aqua' ? E('aqua_dumbravita_last_consumption') : (key === 'orange' || key === 'digi') ? x.latestEnt : null;
+      const idx = aqua.index;
+      const indexAction = key === 'aqua' && idx.open && !idx.sent && idx.url;
+      const go = x.toPay > 0 ? x.payUrl : indexAction ? idx.url : (x.pdfUrl || x.payUrl);
+      const fmtN = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('ro-RO', {maximumFractionDigits: d});
+       return key === 'aqua' && sent ? 'perform-action' : 'none'; ]]]
+    perform_action: switch.toggle
+    target:
+      entity_id: |-
+        [[[
+        const _ids = Object.keys(states);
+        const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+        const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+        const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+        const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+        const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+        const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+        const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+        function prov(key, name, icon, color, p, o = {}) {
+          const S = (suf) => E((p || '') + suf, o.pre);
+          const due = S('_payment_due');
+          const connected = !!due && due.state !== 'unavailable';
+          const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+          const dueDate = D(A(due, 'due_date'));
+          const latest = S(o.latest || '_latest_invoice');
+          const credit = A(due, 'credit') || 0;
+          return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+            overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+            latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+            paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+        }
+        const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+        retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+        retim.what = 'Waste';
+        const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+        aqua.what = 'Water';
+        const aquaSess = E('aqua_dumbravita_portal_session');
+        aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+        const win = E('aqua_dumbravita_index_window_open');
+        const sent = E('aqua_dumbravita_index_sent_this_month');
+        aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+          start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+        if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+        const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+        ppc.what = 'Electricity';
+        ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+        const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+        orange.what = 'Mobile';
+        orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+        const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+        digi.what = 'Internet & TV';
+        digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+        // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+        const invSeries = (x) => {
+          const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                     : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+          return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+            .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+        };
+        const P = [retim, aqua, ppc, orange, digi];
+        const todo = [];
+        P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+          {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+        if (aqua.index.open && !aqua.index.sent) todo.push(
+          {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+        const action = todo[0] || null;
+        const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+        const key = variables.provider || 'ppc';
+        const x = {retim, aqua, ppc, orange, digi}[key];
+        const meta = {ppc: {title: 'Electricity · PPC', icon: 'mdi:lightning-bolt'}, aqua: {title: 'Water · Aqua', icon: 'mdi:water'}, retim: {title: 'Waste · RETIM', icon: 'mdi:trash-can-outline'},
+                      orange: {title: 'Mobile · Orange', icon: 'mdi:cellphone'}, digi: {title: 'Internet & TV · Digi', icon: 'mdi:router-wireless'}}[key];
+        const cons = key === 'ppc' ? E('ppc_energy_last_consumption') : key === 'aqua' ? E('aqua_dumbravita_last_consumption') : (key === 'orange' || key === 'digi') ? x.latestEnt : null;
+        const idx = aqua.index;
+        const indexAction = key === 'aqua' && idx.open && !idx.sent && idx.url;
+        const go = x.toPay > 0 ? x.payUrl : indexAction ? idx.url : (x.pdfUrl || x.payUrl);
+        const fmtN = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('ro-RO', {maximumFractionDigits: d});
+         return sent ? sent.entity_id : ''; ]]]
+    haptic: heavy
+  styles:
+    card:
+    - *id001
+    - *id002
+    - *id003
+    - *id004
+    - *id005
+    - padding: 12px
+    grid:
+    - grid-template-areas: '"hd" "kp" "ch" "ft"'
+    - row-gap: 8px
+    custom_fields:
+      hd:
+      - justify-self: stretch
+      - text-align: left
+      - min-width: '0'
+      kp:
+      - justify-self: stretch
+      - text-align: left
+      - min-width: '0'
+      ch:
+      - justify-self: stretch
+      - text-align: left
+      - min-width: '0'
+      ft:
+      - justify-self: stretch
+      - text-align: left
+      - min-width: '0'
+  custom_fields:
+    hd: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const key = variables.provider || 'ppc';
+      const x = {retim, aqua, ppc, orange, digi}[key];
+      const meta = {ppc: {title: 'Electricity · PPC', icon: 'mdi:lightning-bolt'}, aqua: {title: 'Water · Aqua', icon: 'mdi:water'}, retim: {title: 'Waste · RETIM', icon: 'mdi:trash-can-outline'},
+                    orange: {title: 'Mobile · Orange', icon: 'mdi:cellphone'}, digi: {title: 'Internet & TV · Digi', icon: 'mdi:router-wireless'}}[key];
+      const cons = key === 'ppc' ? E('ppc_energy_last_consumption') : key === 'aqua' ? E('aqua_dumbravita_last_consumption') : (key === 'orange' || key === 'digi') ? x.latestEnt : null;
+      const idx = aqua.index;
+      const indexAction = key === 'aqua' && idx.open && !idx.sent && idx.url;
+      const go = x.toPay > 0 ? x.payUrl : indexAction ? idx.url : (x.pdfUrl || x.payUrl);
+      const fmtN = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('ro-RO', {maximumFractionDigits: d});
+
+      const muted = 'var(--house-muted, var(--secondary-text-color))';
+      let sub = !x.connected ? (key === 'aqua' ? 'Portal not connected' : 'Not connected') :
+        x.latestAmt != null ? `${lei(x.latestAmt)} lei · ${fmt(x.latestDate)} · ` + (x.toPay > 0 ? (x.overdue ? 'overdue' : `due ${fmt(x.dueDate)}`) : x.credit > 0 && key === 'aqua' ? 'covered by credit' : 'paid') : 'Up to date';
+      if (key === 'retim') sub += ' · billed quarterly';
+      const chip = (t, bg, fg) => `<span style="display:inline-block;font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;background:${bg};color:${fg};white-space:nowrap">${t}</span>`;
+      const st = !x.connected ? chip('–', 'var(--house-btn, var(--secondary-background-color))', muted)
+        : x.toPay > 0 ? chip(`${lei(x.toPay)} lei`, x.overdue ? 'rgba(255,138,142,.18)' : 'rgba(232,118,60,.18)', x.overdue ? 'var(--house-bad, var(--error-color))' : 'var(--house-warn, var(--warning-color))')
+        : x.credit > 0 ? chip(`+${lei(x.credit)}`, 'var(--house-accent-soft, rgba(95,211,198,.16))', 'var(--house-accent-text, var(--primary-color))')
+        : chip('Paid', 'rgba(127,217,156,.16)', 'var(--house-ok, var(--success-color))');
+      return `<div style="display:flex;align-items:center;gap:10px"><div style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--house-btn, var(--secondary-background-color));flex:none"><ha-icon icon="${meta.icon}" style="--mdc-icon-size:20px;color:${x.color}"></ha-icon></div>
+      <div style="flex:1;min-width:0"><div style="font-size:14.5px;font-weight:600;color:var(--house-text, var(--primary-text-color))">${meta.title}</div>
+      <div style="font-size:12px;color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sub}</div></div>${st}</div>`;
+      ]]]
+    kp: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const key = variables.provider || 'ppc';
+      const x = {retim, aqua, ppc, orange, digi}[key];
+      const meta = {ppc: {title: 'Electricity · PPC', icon: 'mdi:lightning-bolt'}, aqua: {title: 'Water · Aqua', icon: 'mdi:water'}, retim: {title: 'Waste · RETIM', icon: 'mdi:trash-can-outline'},
+                    orange: {title: 'Mobile · Orange', icon: 'mdi:cellphone'}, digi: {title: 'Internet & TV · Digi', icon: 'mdi:router-wireless'}}[key];
+      const cons = key === 'ppc' ? E('ppc_energy_last_consumption') : key === 'aqua' ? E('aqua_dumbravita_last_consumption') : (key === 'orange' || key === 'digi') ? x.latestEnt : null;
+      const idx = aqua.index;
+      const indexAction = key === 'aqua' && idx.open && !idx.sent && idx.url;
+      const go = x.toPay > 0 ? x.payUrl : indexAction ? idx.url : (x.pdfUrl || x.payUrl);
+      const fmtN = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('ro-RO', {maximumFractionDigits: d});
+
+      // three boxes, same structure: label (top) / value / optional note. "Used in <year>" is compared with
+      // the SAME months of last year (not the whole last year), from the monthly series.
+      const y = today.getFullYear();
+      const muted = 'var(--house-muted, var(--secondary-text-color))';
+      let pts = [];
+      if (key === 'ppc') pts = (A(cons, 'monthly') || []).map(m => ({y: m.year, m: m.month, v: m.kwh}));
+      if (key === 'aqua') pts = (A(cons, 'readings') || []).filter(r => r.date && r.consumption != null).map(r => { const d = new Date(r.date); return {y: d.getFullYear(), m: d.getMonth() + 1, v: r.consumption}; });
+      const lastM = Math.max(0, ...pts.filter(p => p.y === y).map(p => p.m));
+      const sum = (yy) => pts.filter(p => p.y === yy && p.m <= lastM).reduce((a, p) => a + p.v, 0);
+      // comparison with the same months of last year: {pct, prev, span} or null
+      const cmpData = () => {
+        if (!lastM) return null;
+        const now = sum(y), prev = sum(y - 1);
+        if (!prev) return null;
+        const span = lastM === 1 ? 'Jan' : `Jan–${new Date(y, lastM - 1, 1).toLocaleDateString('en-GB', {month: 'short'})}`;
+        return {pct: Math.round((now - prev) / prev * 100), prev, span};
+      };
+      const delta = (c) => {
+        if (!c) return '';
+        const col = c.pct > 5 ? 'var(--house-warn, var(--warning-color))' : c.pct < -5 ? 'var(--house-ok, var(--success-color))' : muted;
+        return `<span style="font-weight:700;color:${col}">${c.pct > 0 ? '+' : ''}${c.pct}%</span>`;
+      };
+      const prevNote = (c, unit, dec) => c ? `<span title="${c.span} ${y} vs ${c.span} ${y - 1} (${unit})">${y - 1}: ${fmtN(c.prev, dec)} · ${delta(c)}</span>` : '';
+      const box = (label, value, note) => `<div style="background:var(--house-btn, var(--secondary-background-color));border-radius:10px;padding:8px 9px;min-width:0;text-align:left;display:flex;flex-direction:column;gap:2px">
+      <span style="font-size:10.5px;color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${label}</span>
+      <b style="font-size:15px;line-height:1.15;color:var(--house-text, var(--primary-text-color));white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${value}</b>
+      <span style="font-size:10.5px;color:${muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:13px">${note || ''}</span></div>`;
+      const kp = [];
+      if (key === 'ppc') {
+        const c = cmpData();
+        kp.push(box(`Used in ${y}`, `${fmtN(N(E('ppc_energy_consumption_this_year')), 0)} kWh`, prevNote(c, 'kWh', 0)));
+        kp.push(box(`Paid in ${y}`, `${lei(x.paidYear)} lei`, ''));
+        kp.push(box('Monthly average', `${fmtN(A(cons, 'average_last_12'), 0)} kWh`, 'last 12 months'));
+      } else if (key === 'aqua') {
+        const c = cmpData();
+        kp.push(box(`Used in ${y}`, `${fmtN(N(E('aqua_dumbravita_water_this_year')))} m³`, prevNote(c, 'm³', 1)));
+        kp.push(box(`Paid in ${y}`, `${lei(x.paidYear)} lei`, ''));
+        kp.push(box('Meter', `${fmtN(N(E('aqua_dumbravita_meter_index')))} m³`, A(E('aqua_dumbravita_meter_index'), 'last_reading') ? `read ${fmt(D(A(E('aqua_dumbravita_meter_index'), 'last_reading')))}` : ''));
+      } else if (key === 'orange' || key === 'digi') {
+        const inv = invSeries(x).slice(-12);
+        const avg = inv.length ? inv.reduce((a, r) => a + r.v, 0) / inv.length : null;
+        kp.push(box(`Paid in ${y}`, `${lei(x.paidYear)} lei`, ''));
+        if (key === 'orange') {
+          const dr = E('orange_romania_data_remaining');
+          kp.push(box('Data left', N(dr) != null ? `${fmtN(N(dr), 1)} GB` : '–', A(dr, 'valid_until') ? `until ${fmt(D(A(dr, 'valid_until')))}` : ''));
+        } else {
+          kp.push(box('Last invoice', x.latestAmt != null ? `${lei(x.latestAmt)} lei` : '–', x.latestDate ? fmt(x.latestDate) : ''));
+        }
+        kp.push(box('Monthly average', avg != null ? `${lei(avg)} lei` : '–', 'last 12 invoices'));
+      } else {
+        const persons = N(E('retim_persons_billed'));
+        const tariff = A(E('retim_tariff_per_person'), 'with_vat_21');
+        kp.push(box(`Paid in ${y}`, `${lei(x.paidYear)} lei`, ''));
+        kp.push(box('Billed for', persons != null ? `${persons} persons` : '–', ''));
+        kp.push(box('Per person', tariff != null ? `${lei(tariff)} lei` : '–', 'a month, with VAT'));
+      }
+      return `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">${kp.join('')}</div>`;
+      ]]]
+    ch: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const key = variables.provider || 'ppc';
+      const x = {retim, aqua, ppc, orange, digi}[key];
+      const meta = {ppc: {title: 'Electricity · PPC', icon: 'mdi:lightning-bolt'}, aqua: {title: 'Water · Aqua', icon: 'mdi:water'}, retim: {title: 'Waste · RETIM', icon: 'mdi:trash-can-outline'},
+                    orange: {title: 'Mobile · Orange', icon: 'mdi:cellphone'}, digi: {title: 'Internet & TV · Digi', icon: 'mdi:router-wireless'}}[key];
+      const cons = key === 'ppc' ? E('ppc_energy_last_consumption') : key === 'aqua' ? E('aqua_dumbravita_last_consumption') : (key === 'orange' || key === 'digi') ? x.latestEnt : null;
+      const idx = aqua.index;
+      const indexAction = key === 'aqua' && idx.open && !idx.sent && idx.url;
+      const go = x.toPay > 0 ? x.payUrl : indexAction ? idx.url : (x.pdfUrl || x.payUrl);
+      const fmtN = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('ro-RO', {maximumFractionDigits: d});
+
+      const muted = 'var(--house-muted, var(--secondary-text-color))';
+      if (key === 'retim') {
+        // same three-line box as the key figures above: label (+ icon) / day / note, left-aligned
+        const bin = (sid, stid, name, icon) => {
+          const s = E(sid); if (!s) return '';
+          const dates = Object.keys(s.attributes || {}).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+          const nd = D(dates[0]); const dt = A(s, 'daysTo');
+          const out = (states[stid] || {}).state === 'taken_out';
+          const when = nd ? nd.toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short'}) : '–';
+          const note = out ? 'out ✓' : dt === 0 ? 'collection today' : dt === 1 ? 'take out tonight' : dt != null ? `in ${dt} days` : '';
+          const hot = !out && dt != null && dt <= 1;
+          const noteCol = out ? 'var(--house-ok, var(--success-color))' : hot ? 'var(--house-warn, var(--warning-color))' : muted;
+          return `<div style="background:var(--house-btn, var(--secondary-background-color));border-radius:10px;padding:8px 9px;min-width:0;text-align:left;display:flex;flex-direction:column;gap:2px">
+      <span style="display:block;text-align:left;font-size:10.5px;line-height:13px;color:${muted};white-space:nowrap"><ha-icon icon="${icon}" style="display:inline-block;width:13px;height:13px;--mdc-icon-size:13px;vertical-align:-2px;margin-right:4px;color:${hot ? 'var(--house-warn, var(--warning-color))' : muted}"></ha-icon>${name}</span>
+      <b style="display:block;text-align:left;font-size:15px;line-height:1.15;color:var(--house-text, var(--primary-text-color));white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${when}</b>
+      <span style="display:block;text-align:left;font-size:10.5px;font-weight:${hot ? 700 : 400};color:${noteCol};white-space:nowrap">${note}</span></div>`;
+        };
+        return `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px">${bin('sensor.waste', 'input_select.garbage_waste_status', 'Black bin', 'mdi:trash-can')}${bin('sensor.recycle', 'input_select.garbage_recycle_status', 'Recycling', 'mdi:recycle')}</div>`;
+      }
+      let series = [];
+      if (key === 'orange' || key === 'digi') series = invSeries(x);
+      else if (key === 'aqua') series = ((A(cons, 'readings') || []).filter(r => r.consumption != null && !/MONTARE/i.test(r.type || ''))).slice(0, 12).reverse().map(r => ({v: r.consumption, d: new Date(r.date), t: r.date}));
+      else series = (A(cons, 'monthly') || []).slice(-12).map(m => ({v: m.kwh, d: new Date(m.year, m.month - 1, 15), t: `${m.year}-${String(m.month).padStart(2, '0')}`}));
+      if (!series.length) return `<div style="font-size:12px;color:${muted}">The monthly chart appears after the first portal read.</div>`;
+      const unit = key === 'aqua' ? 'm³' : (key === 'orange' || key === 'digi') ? 'lei' : 'kWh';
+      const max = Math.max(...series.map(r => r.v), 1);
+      const fmtV = (v) => v >= 1000 ? (v / 1000).toLocaleString('ro-RO', {maximumFractionDigits: 1}) + 'k' : Number(v).toLocaleString('ro-RO', {maximumFractionDigits: 1});
+      return `<div style="display:flex;align-items:flex-start;gap:3px">${series.map((r, i) => {
+        const h = Math.max(3, Math.round(r.v / max * 58)), last = i === series.length - 1;
+        const yr = (i === 0 || r.d.getMonth() === 0) ? `<span style="display:block;font-size:9px;opacity:.75">${String(r.d.getFullYear()).slice(2)}</span>` : '';
+        return `<div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px" title="${r.t}: ${r.v} ${unit}">
+      <div style="height:74px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px">
+      <span style="font-size:9.5px;line-height:1;color:${last ? 'var(--house-text, var(--primary-text-color))' : muted};font-weight:${last ? 700 : 500};white-space:nowrap">${fmtV(r.v)}</span>
+      <div style="width:100%;height:${h}px;border-radius:4px 4px 0 0;background:${x.color};opacity:${last ? 1 : .6}"></div></div>
+      <span style="font-size:9.5px;line-height:1.1;color:${muted};text-align:center">${r.d.toLocaleDateString('en-GB', {month: 'short'})}${yr}</span></div>`;
+      }).join('')}</div>`;
+      ]]]
+    ft: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const key = variables.provider || 'ppc';
+      const x = {retim, aqua, ppc, orange, digi}[key];
+      const meta = {ppc: {title: 'Electricity · PPC', icon: 'mdi:lightning-bolt'}, aqua: {title: 'Water · Aqua', icon: 'mdi:water'}, retim: {title: 'Waste · RETIM', icon: 'mdi:trash-can-outline'},
+                    orange: {title: 'Mobile · Orange', icon: 'mdi:cellphone'}, digi: {title: 'Internet & TV · Digi', icon: 'mdi:router-wireless'}}[key];
+      const cons = key === 'ppc' ? E('ppc_energy_last_consumption') : key === 'aqua' ? E('aqua_dumbravita_last_consumption') : (key === 'orange' || key === 'digi') ? x.latestEnt : null;
+      const idx = aqua.index;
+      const indexAction = key === 'aqua' && idx.open && !idx.sent && idx.url;
+      const go = x.toPay > 0 ? x.payUrl : indexAction ? idx.url : (x.pdfUrl || x.payUrl);
+      const fmtN = (v, d = 1) => v == null ? '–' : Number(v).toLocaleString('ro-RO', {maximumFractionDigits: d});
+
+      const muted = 'var(--house-muted, var(--secondary-text-color))';
+      const pill = (t, bg, fg) => `<span style="display:inline-block;font-size:12px;font-weight:700;padding:5px 10px;border-radius:9px;background:${bg};color:${fg};white-space:nowrap">${t}</span>`;
+      let left = '', right = x.nextInvoice ? `<span style="font-size:12px;color:${muted}">next invoice ~${fmt(x.nextInvoice)}</span>` : '';
+      if (key === 'ppc') left = `<span style="font-size:11.5px;color:${muted}">kWh per month · double-tap: history</span>`;
+      if (key === 'orange' || key === 'digi') left = `<span style="font-size:11.5px;color:${muted}">lei per invoice · tap: PDF</span>`;
+      if (key === 'aqua') {
+        left = idx.sent ? pill('Index sent ✓', 'rgba(127,217,156,.16)', 'var(--house-ok, var(--success-color))')
+          : idx.open ? pill(`Trimite index · ${days(idx.end)} d`, 'var(--house-accent, var(--primary-color))', 'var(--house-on-accent, var(--text-primary-color))')
+          : pill(idx.start ? `Index from ${fmt(idx.start)}` : 'Index 5–25', 'var(--house-btn, var(--secondary-background-color))', muted);
+      }
+      if (key === 'retim') {
+        const persons = N(E('retim_persons_billed')), tariff = A(E('retim_tariff_per_person'), 'with_vat_21');
+        left = `<span style="font-size:12px;color:${muted}">${persons && tariff ? `≈ ${lei(persons * tariff)} lei a month` : ''}</span>`;
+      }
+      if (x.toPay > 0) right = pill(`Plătește ${lei(x.toPay)} lei`, 'var(--house-warn, var(--warning-color))', '#1b1006');
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">${left}${right}</div>`;
+      ]]]
+bills_usage:
+  variables:
+    provider: aqua
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  show_state: false
+  tap_action:
+    action: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const isWater = (variables.provider || 'aqua') === 'aqua';
+      const cons = isWater ? E('aqua_dumbravita_last_consumption') : E('ppc_energy_last_consumption');
+      const unit = isWater ? 'm³' : 'kWh';
+      const color = isWater ? '#5fb8f0' : '#ffb07a';
+      let series = [];
+      if (isWater) {
+        series = ((A(cons, 'readings') || []).filter(r => r.consumption != null && !/MONTARE/i.test(r.type || ''))).slice(0, 12).reverse()
+          .map(r => ({v: r.consumption, d: new Date(r.date), t: r.date}));
+      } else {
+        series = (A(cons, 'monthly') || []).slice(-12).map(m => ({v: m.kwh, d: new Date(m.year, m.month - 1, 15), t: `${m.year}-${String(m.month).padStart(2, '0')}`}));
+      }
+      const meter = N(isWater ? E('aqua_dumbravita_meter_index') : E('ppc_energy_meter_index'));
+      const idx = aqua.index;
+      const indexAction = isWater && idx.open && !idx.sent && idx.url;
+       return indexAction ? 'url' : (cons ? 'more-info' : 'none'); ]]]
+    url_path: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const isWater = (variables.provider || 'aqua') === 'aqua';
+      const cons = isWater ? E('aqua_dumbravita_last_consumption') : E('ppc_energy_last_consumption');
+      const unit = isWater ? 'm³' : 'kWh';
+      const color = isWater ? '#5fb8f0' : '#ffb07a';
+      let series = [];
+      if (isWater) {
+        series = ((A(cons, 'readings') || []).filter(r => r.consumption != null && !/MONTARE/i.test(r.type || ''))).slice(0, 12).reverse()
+          .map(r => ({v: r.consumption, d: new Date(r.date), t: r.date}));
+      } else {
+        series = (A(cons, 'monthly') || []).slice(-12).map(m => ({v: m.kwh, d: new Date(m.year, m.month - 1, 15), t: `${m.year}-${String(m.month).padStart(2, '0')}`}));
+      }
+      const meter = N(isWater ? E('aqua_dumbravita_meter_index') : E('ppc_energy_meter_index'));
+      const idx = aqua.index;
+      const indexAction = isWater && idx.open && !idx.sent && idx.url;
+       return indexAction ? idx.url : ''; ]]]
+    entity: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const isWater = (variables.provider || 'aqua') === 'aqua';
+      const cons = isWater ? E('aqua_dumbravita_last_consumption') : E('ppc_energy_last_consumption');
+      const unit = isWater ? 'm³' : 'kWh';
+      const color = isWater ? '#5fb8f0' : '#ffb07a';
+      let series = [];
+      if (isWater) {
+        series = ((A(cons, 'readings') || []).filter(r => r.consumption != null && !/MONTARE/i.test(r.type || ''))).slice(0, 12).reverse()
+          .map(r => ({v: r.consumption, d: new Date(r.date), t: r.date}));
+      } else {
+        series = (A(cons, 'monthly') || []).slice(-12).map(m => ({v: m.kwh, d: new Date(m.year, m.month - 1, 15), t: `${m.year}-${String(m.month).padStart(2, '0')}`}));
+      }
+      const meter = N(isWater ? E('aqua_dumbravita_meter_index') : E('ppc_energy_meter_index'));
+      const idx = aqua.index;
+      const indexAction = isWater && idx.open && !idx.sent && idx.url;
+       return cons ? cons.entity_id : ''; ]]]
+    haptic: light
+  double_tap_action:
+    action: more-info
+    entity: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const isWater = (variables.provider || 'aqua') === 'aqua';
+      const cons = isWater ? E('aqua_dumbravita_last_consumption') : E('ppc_energy_last_consumption');
+      const unit = isWater ? 'm³' : 'kWh';
+      const color = isWater ? '#5fb8f0' : '#ffb07a';
+      let series = [];
+      if (isWater) {
+        series = ((A(cons, 'readings') || []).filter(r => r.consumption != null && !/MONTARE/i.test(r.type || ''))).slice(0, 12).reverse()
+          .map(r => ({v: r.consumption, d: new Date(r.date), t: r.date}));
+      } else {
+        series = (A(cons, 'monthly') || []).slice(-12).map(m => ({v: m.kwh, d: new Date(m.year, m.month - 1, 15), t: `${m.year}-${String(m.month).padStart(2, '0')}`}));
+      }
+      const meter = N(isWater ? E('aqua_dumbravita_meter_index') : E('ppc_energy_meter_index'));
+      const idx = aqua.index;
+      const indexAction = isWater && idx.open && !idx.sent && idx.url;
+       return cons ? cons.entity_id : ''; ]]]
+  hold_action:
+    action: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const isWater = (variables.provider || 'aqua') === 'aqua';
+      const cons = isWater ? E('aqua_dumbravita_last_consumption') : E('ppc_energy_last_consumption');
+      const unit = isWater ? 'm³' : 'kWh';
+      const color = isWater ? '#5fb8f0' : '#ffb07a';
+      let series = [];
+      if (isWater) {
+        series = ((A(cons, 'readings') || []).filter(r => r.consumption != null && !/MONTARE/i.test(r.type || ''))).slice(0, 12).reverse()
+          .map(r => ({v: r.consumption, d: new Date(r.date), t: r.date}));
+      } else {
+        series = (A(cons, 'monthly') || []).slice(-12).map(m => ({v: m.kwh, d: new Date(m.year, m.month - 1, 15), t: `${m.year}-${String(m.month).padStart(2, '0')}`}));
+      }
+      const meter = N(isWater ? E('aqua_dumbravita_meter_index') : E('ppc_energy_meter_index'));
+      const idx = aqua.index;
+      const indexAction = isWater && idx.open && !idx.sent && idx.url;
+       return isWater && sent ? 'perform-action' : 'none'; ]]]
+    perform_action: switch.toggle
+    target:
+      entity_id: |-
+        [[[
+        const _ids = Object.keys(states);
+        const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+        const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+        const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+        const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+        const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+        const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+        const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+        function prov(key, name, icon, color, p, o = {}) {
+          const S = (suf) => E((p || '') + suf, o.pre);
+          const due = S('_payment_due');
+          const connected = !!due && due.state !== 'unavailable';
+          const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+          const dueDate = D(A(due, 'due_date'));
+          const latest = S(o.latest || '_latest_invoice');
+          const credit = A(due, 'credit') || 0;
+          return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+            overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+            latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+            paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+        }
+        const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+        retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+        retim.what = 'Waste';
+        const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+        aqua.what = 'Water';
+        const aquaSess = E('aqua_dumbravita_portal_session');
+        aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+        const win = E('aqua_dumbravita_index_window_open');
+        const sent = E('aqua_dumbravita_index_sent_this_month');
+        aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+          start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+        if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+        const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+        ppc.what = 'Electricity';
+        ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+        const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+        orange.what = 'Mobile';
+        orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+        const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+        digi.what = 'Internet & TV';
+        digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+        // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+        const invSeries = (x) => {
+          const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                     : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+          return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+            .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+        };
+        const P = [retim, aqua, ppc, orange, digi];
+        const todo = [];
+        P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+          {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+        if (aqua.index.open && !aqua.index.sent) todo.push(
+          {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+        const action = todo[0] || null;
+        const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+        const isWater = (variables.provider || 'aqua') === 'aqua';
+        const cons = isWater ? E('aqua_dumbravita_last_consumption') : E('ppc_energy_last_consumption');
+        const unit = isWater ? 'm³' : 'kWh';
+        const color = isWater ? '#5fb8f0' : '#ffb07a';
+        let series = [];
+        if (isWater) {
+          series = ((A(cons, 'readings') || []).filter(r => r.consumption != null && !/MONTARE/i.test(r.type || ''))).slice(0, 12).reverse()
+            .map(r => ({v: r.consumption, d: new Date(r.date), t: r.date}));
+        } else {
+          series = (A(cons, 'monthly') || []).slice(-12).map(m => ({v: m.kwh, d: new Date(m.year, m.month - 1, 15), t: `${m.year}-${String(m.month).padStart(2, '0')}`}));
+        }
+        const meter = N(isWater ? E('aqua_dumbravita_meter_index') : E('ppc_energy_meter_index'));
+        const idx = aqua.index;
+        const indexAction = isWater && idx.open && !idx.sent && idx.url;
+         return sent ? sent.entity_id : ''; ]]]
+    haptic: heavy
+  styles:
+    card:
+    - *id001
+    - *id002
+    - *id003
+    - *id004
+    - *id005
+    - padding: 12px
+    grid:
+    - grid-template-areas: '"hd btn" "ch ch"'
+    - grid-template-columns: minmax(0,1fr) auto
+    - row-gap: 8px
+    - align-items: center
+    custom_fields:
+      hd:
+      - justify-self: start
+      - text-align: left
+      - min-width: '0'
+      btn:
+      - justify-self: end
+      ch:
+      - justify-self: stretch
+  custom_fields:
+    hd: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const isWater = (variables.provider || 'aqua') === 'aqua';
+      const cons = isWater ? E('aqua_dumbravita_last_consumption') : E('ppc_energy_last_consumption');
+      const unit = isWater ? 'm³' : 'kWh';
+      const color = isWater ? '#5fb8f0' : '#ffb07a';
+      let series = [];
+      if (isWater) {
+        series = ((A(cons, 'readings') || []).filter(r => r.consumption != null && !/MONTARE/i.test(r.type || ''))).slice(0, 12).reverse()
+          .map(r => ({v: r.consumption, d: new Date(r.date), t: r.date}));
+      } else {
+        series = (A(cons, 'monthly') || []).slice(-12).map(m => ({v: m.kwh, d: new Date(m.year, m.month - 1, 15), t: `${m.year}-${String(m.month).padStart(2, '0')}`}));
+      }
+      const meter = N(isWater ? E('aqua_dumbravita_meter_index') : E('ppc_energy_meter_index'));
+      const idx = aqua.index;
+      const indexAction = isWater && idx.open && !idx.sent && idx.url;
+
+      const avg = A(cons, 'average_last_12') != null ? A(cons, 'average_last_12') : (series.length ? series.reduce((s, r) => s + r.v, 0) / series.length : null);
+      const fmtN = (v) => Number(v).toLocaleString('ro-RO', {maximumFractionDigits: 1});
+      const sub = meter != null ? `Meter ${fmtN(meter)} ${unit}` + (avg != null ? ` · avg ${fmtN(avg >= 100 ? Math.round(avg) : avg)}/month` : '')
+        : (isWater ? 'Connect the Aqua portal for consumption' : 'Connect myPPC for consumption');
+      return `<div style="display:flex;align-items:center;gap:10px"><div style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--house-btn, var(--secondary-background-color))"><ha-icon icon="${isWater ? 'mdi:water' : 'mdi:lightning-bolt'}" style="--mdc-icon-size:20px;color:${color}"></ha-icon></div>
+      <div style="min-width:0"><div style="font-size:14px;font-weight:600;color:var(--house-text, var(--primary-text-color))">${isWater ? 'Water' : 'Electricity'}</div>
+      <div style="font-size:12px;color:var(--house-muted, var(--secondary-text-color));white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sub}</div></div></div>`;
+      ]]]
+    btn: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const isWater = (variables.provider || 'aqua') === 'aqua';
+      const cons = isWater ? E('aqua_dumbravita_last_consumption') : E('ppc_energy_last_consumption');
+      const unit = isWater ? 'm³' : 'kWh';
+      const color = isWater ? '#5fb8f0' : '#ffb07a';
+      let series = [];
+      if (isWater) {
+        series = ((A(cons, 'readings') || []).filter(r => r.consumption != null && !/MONTARE/i.test(r.type || ''))).slice(0, 12).reverse()
+          .map(r => ({v: r.consumption, d: new Date(r.date), t: r.date}));
+      } else {
+        series = (A(cons, 'monthly') || []).slice(-12).map(m => ({v: m.kwh, d: new Date(m.year, m.month - 1, 15), t: `${m.year}-${String(m.month).padStart(2, '0')}`}));
+      }
+      const meter = N(isWater ? E('aqua_dumbravita_meter_index') : E('ppc_energy_meter_index'));
+      const idx = aqua.index;
+      const indexAction = isWater && idx.open && !idx.sent && idx.url;
+
+      const pill = (t, bg, fg) => `<span style="display:inline-block;font-size:12.5px;font-weight:700;padding:7px 11px;border-radius:10px;background:${bg};color:${fg};white-space:nowrap">${t}</span>`;
+      if (!isWater) {
+        const last = series[series.length - 1];
+        return last ? pill(`${last.d.toLocaleDateString('en-GB', {month: 'short'})}: ${Number(last.v).toLocaleString('ro-RO')} ${unit}`, 'var(--house-btn, var(--secondary-background-color))', 'var(--house-text, var(--primary-text-color))') : '';
+      }
+      const left = days(idx.end);
+      if (idx.sent) return pill('Index sent <ha-icon icon="mdi:check" style="--mdc-icon-size:14px;vertical-align:-2px"></ha-icon>', 'rgba(127,217,156,.16)', 'var(--house-ok, var(--success-color))');
+      if (idx.open) return pill(`Trimite index · ${left} d`, 'var(--house-accent, var(--primary-color))', 'var(--house-on-accent, var(--text-primary-color))');
+      return pill(idx.start ? `Index from ${fmt(idx.start)}` : 'Index 5–25', 'var(--house-btn, var(--secondary-background-color))', 'var(--house-muted, var(--secondary-text-color))');
+      ]]]
+    ch: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const isWater = (variables.provider || 'aqua') === 'aqua';
+      const cons = isWater ? E('aqua_dumbravita_last_consumption') : E('ppc_energy_last_consumption');
+      const unit = isWater ? 'm³' : 'kWh';
+      const color = isWater ? '#5fb8f0' : '#ffb07a';
+      let series = [];
+      if (isWater) {
+        series = ((A(cons, 'readings') || []).filter(r => r.consumption != null && !/MONTARE/i.test(r.type || ''))).slice(0, 12).reverse()
+          .map(r => ({v: r.consumption, d: new Date(r.date), t: r.date}));
+      } else {
+        series = (A(cons, 'monthly') || []).slice(-12).map(m => ({v: m.kwh, d: new Date(m.year, m.month - 1, 15), t: `${m.year}-${String(m.month).padStart(2, '0')}`}));
+      }
+      const meter = N(isWater ? E('aqua_dumbravita_meter_index') : E('ppc_energy_meter_index'));
+      const idx = aqua.index;
+      const indexAction = isWater && idx.open && !idx.sent && idx.url;
+
+      if (!series.length) return `<div style="font-size:12px;color:var(--house-muted, var(--secondary-text-color));padding:4px 0 2px">The monthly chart appears after the first portal read.</div>`;
+      const max = Math.max(...series.map(r => r.v), 1);
+      const fmtV = (v) => v >= 1000 ? (v / 1000).toLocaleString('ro-RO', {maximumFractionDigits: 1}) + 'k' : Number(v).toLocaleString('ro-RO', {maximumFractionDigits: 1});
+      const muted = 'var(--house-muted, var(--secondary-text-color))';
+      const cols = series.map((r, i) => {
+        const h = Math.max(3, Math.round(r.v / max * 64));
+        const last = i === series.length - 1;
+        const mon = r.d.toLocaleDateString('en-GB', {month: 'short'});
+        const yr = (i === 0 || r.d.getMonth() === 0) ? `<span style="display:block;font-size:9px;opacity:.75">${String(r.d.getFullYear()).slice(2)}</span>` : '';
+        return `<div style="flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px" title="${r.t}: ${r.v} ${unit}">
+      <div style="height:82px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px">
+      <span style="font-size:9.5px;line-height:1;color:${last ? 'var(--house-text, var(--primary-text-color))' : muted};font-weight:${last ? 700 : 500};white-space:nowrap">${fmtV(r.v)}</span>
+      <div style="width:100%;height:${h}px;border-radius:4px 4px 0 0;background:${color};opacity:${last ? 1 : .6}"></div></div>
+      <span style="font-size:9.5px;line-height:1.1;color:${muted};text-align:center">${mon}${yr}</span></div>`;
+      }).join('');
+      return `<div style="display:flex;align-items:flex-start;gap:3px">${cols}</div>
+      <div style="font-size:10.5px;color:${muted};margin-top:6px;text-align:right">${unit} per month · tap for history${isWater ? ' · hold: index sent' : ''}</div>`;
+      ]]]
+bills_year:
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  show_state: false
+  tap_action:
+    action: none
+  hold_action:
+    action: none
+  styles:
+    card:
+    - *id001
+    - *id002
+    - *id003
+    - *id004
+    - *id005
+    - padding: 12px
+    grid:
+    - grid-template-areas: '"y"'
+    custom_fields:
+      y:
+      - justify-self: stretch
+      - text-align: left
+  custom_fields:
+    y: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const rows = P.filter(x => x.paidYear != null).sort((a, b) => b.paidYear - a.paidYear);
+      const total = rows.reduce((s, x) => s + x.paidYear, 0);
+      const max = Math.max(...rows.map(x => x.paidYear), 1);
+      const w = E('aqua_dumbravita_water_this_year');
+      const wNow = N(w), wLast = A(w, 'last_year');
+      const bar = (x) => `<div style="display:grid;grid-template-columns:92px minmax(0,1fr) auto;gap:8px;align-items:center">
+      <span style="font-size:12.5px;color:var(--house-text, var(--primary-text-color));white-space:nowrap">${x.what}</span>
+      <div style="height:10px;border-radius:5px;background:var(--house-btn, var(--secondary-background-color));overflow:hidden"><div style="height:100%;width:${Math.max(2, x.paidYear / max * 100)}%;background:${x.color};border-radius:5px"></div></div>
+      <span style="font-size:12.5px;font-weight:600;color:var(--house-text, var(--primary-text-color));white-space:nowrap;font-variant-numeric:tabular-nums">${lei(x.paidYear)}</span></div>`;
+      const el = E('ppc_energy_consumption_this_year');
+      const eNow = N(el), eLast = A(el, 'last_year');
+      const line = (label, now, last, u) => now == null ? '' : `<div style="font-size:12px;color:var(--house-muted, var(--secondary-text-color));margin-top:2px">${label}: <b style="color:var(--house-text, var(--primary-text-color))">${Number(now).toLocaleString('ro-RO')} ${u}</b>${last != null ? ` · last year ${Number(last).toLocaleString('ro-RO')} ${u}` : ''}</div>`;
+      const water = `<div style="margin-top:6px">${line('Electricity used', eNow, eLast, 'kWh')}${line('Water used', wNow, wLast, 'm³')}</div>`;
+      return `<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
+      <span style="font-size:14px;font-weight:600;color:var(--house-text, var(--primary-text-color))">${today.getFullYear()} so far</span>
+      <span style="font-size:17px;font-weight:700;color:var(--house-text, var(--primary-text-color));white-space:nowrap">${lei(total)} lei</span></div>
+      <div style="display:flex;flex-direction:column;gap:7px">${rows.map(bar).join('')}</div>${water}`;
+      ]]]
+bills_row:
+  variables:
+    provider: retim
+  triggers_update: all
+  show_icon: false
+  show_name: false
+  show_state: false
+  tap_action:
+    action: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const x = {retim, aqua, ppc}[variables.provider] || retim;
+      const go = x.toPay > 0 ? x.payUrl : (x.pdfUrl || x.payUrl);
+       return go ? 'url' : 'none'; ]]]
+    url_path: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const x = {retim, aqua, ppc}[variables.provider] || retim;
+      const go = x.toPay > 0 ? x.payUrl : (x.pdfUrl || x.payUrl);
+       return go || ''; ]]]
+  hold_action:
+    action: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const x = {retim, aqua, ppc}[variables.provider] || retim;
+      const go = x.toPay > 0 ? x.payUrl : (x.pdfUrl || x.payUrl);
+       return x.payUrl ? 'url' : 'none'; ]]]
+    url_path: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const x = {retim, aqua, ppc}[variables.provider] || retim;
+      const go = x.toPay > 0 ? x.payUrl : (x.pdfUrl || x.payUrl);
+       return x.payUrl || ''; ]]]
+  styles:
+    card:
+    - *id001
+    - *id002
+    - *id003
+    - *id004
+    - *id005
+    - padding: 9px 10px
+    grid:
+    - grid-template-areas: '"ic txt chip"'
+    - grid-template-columns: 34px minmax(0,1fr) auto
+    - column-gap: 10px
+    - align-items: center
+    custom_fields:
+      ic:
+      - justify-self: start
+      txt:
+      - justify-self: stretch
+      - text-align: left
+      - min-width: '0'
+      chip:
+      - justify-self: end
+  custom_fields:
+    ic: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const x = {retim, aqua, ppc}[variables.provider] || retim;
+      const go = x.toPay > 0 ? x.payUrl : (x.pdfUrl || x.payUrl);
+
+      return `<div style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--house-btn, var(--secondary-background-color))"><ha-icon icon="${x.icon}" style="--mdc-icon-size:20px;color:${x.color}"></ha-icon></div>`;
+      ]]]
+    txt: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const x = {retim, aqua, ppc}[variables.provider] || retim;
+      const go = x.toPay > 0 ? x.payUrl : (x.pdfUrl || x.payUrl);
+
+      let sub;
+      if (!x.connected) sub = x.key === 'aqua' ? 'Portal not connected · index & IBAN only' : 'Not connected yet';
+      else if (x.toPay > 0) sub = (x.overdue ? 'Overdue since ' : 'Due ') + fmt(x.dueDate) + (x.latestAmt != null ? ` · invoice ${lei(x.latestAmt)}` : '');
+      else {
+        const bits = [];
+        if (x.latestAmt != null) bits.push(`${lei(x.latestAmt)} lei · ${fmt(x.latestDate)}`);
+        if (x.nextInvoice) bits.push(`next ~${fmt(x.nextInvoice)}`);
+        sub = bits.join(' · ') || 'Up to date';
+      }
+      const yr = '';
+      return `<div style="font-size:13.5px;font-weight:600;color:var(--house-text, var(--primary-text-color))">${x.name} <span style="font-weight:500;color:var(--house-muted, var(--secondary-text-color));font-size:12px">${x.what}</span></div>
+      <div style="font-size:11.5px;color:var(--house-muted, var(--secondary-text-color));white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${sub}${x.toPay > 0 ? '' : yr}</div>`;
+      ]]]
+    chip: |-
+      [[[
+      const _ids = Object.keys(states);
+      const E = (suf, pre) => { const k = _ids.find(i => i.endsWith(suf) && (!pre || i.includes(pre))); return k ? states[k] : null; };
+      const A = (o, a) => (o && o.attributes && o.attributes[a] != null) ? o.attributes[a] : null;
+      const N = (o) => { const v = parseFloat(o && o.state); return isNaN(v) ? null : v; };
+      const D = (s) => { if (!s || s === 'unknown' || s === 'unavailable') return null; const d = new Date(String(s).slice(0, 10) + 'T00:00:00'); return isNaN(d) ? null : d; };
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = (d) => d ? Math.round((d - today) / 864e5) : null;
+      const fmt = (d) => d ? d.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : '–';
+      const lei = (v) => (v == null ? '–' : v.toLocaleString('ro-RO', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+      const minus1 = (d) => d ? new Date(d.getTime() - 864e5) : null;
+      function prov(key, name, icon, color, p, o = {}) {
+        const S = (suf) => E((p || '') + suf, o.pre);
+        const due = S('_payment_due');
+        const connected = !!due && due.state !== 'unavailable';
+        const toPay = connected && due.state === 'on' ? (A(due, 'amount') || 0) : 0;
+        const dueDate = D(A(due, 'due_date'));
+        const latest = S(o.latest || '_latest_invoice');
+        const credit = A(due, 'credit') || 0;
+        return {key, name, icon, color, connected, toPay, dueDate, credit, latestEnt: latest,
+          overdue: !!A(due, 'overdue'), payUrl: A(due, 'pay_url'), pdfUrl: A(due, 'pdf_url') || A(latest, 'pdf_link') || A(latest, 'pdf_url'),
+          latestAmt: N(latest), latestDate: D(A(latest, 'date')) || (o.dateSuf ? D((S(o.dateSuf) || {}).state) : null),
+          paidYear: N(S('_paid_this_year')), lastPay: S('_last_payment')};
+      }
+      const retim = prov('retim', 'RETIM', 'mdi:trash-can-outline', '#7fd99c', 'retim');
+      retim.nextInvoice = D((E('retim_next_invoice') || {}).state);
+      retim.what = 'Waste';
+      const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
+      aqua.what = 'Water';
+      const aquaSess = E('aqua_dumbravita_portal_session');
+      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      const win = E('aqua_dumbravita_index_window_open');
+      const sent = E('aqua_dumbravita_index_sent_this_month');
+      aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
+        start: D(A(win, 'window_start')), end: D(A(win, 'deadline')), url: A(win, 'index_url') || A(win, 'pay_url')};
+      if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
+      const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
+      ppc.what = 'Electricity';
+      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
+      orange.what = 'Mobile';
+      orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
+      const digi = prov('digi', 'Digi', 'mdi:router-wireless', '#8fa8ff', '', {pre: '.digi_', latest: '_last_invoice_amount', dateSuf: '_last_invoice_date'});
+      digi.what = 'Internet & TV';
+      digi.nextInvoice = D((E('_next_invoice_estimated', '.digi_') || {}).state);
+      // invoice amounts over time (Orange: latest_invoice.invoices, Digi: last_invoice_amount.history)
+      const invSeries = (x) => {
+        const rows = x.key === 'orange' ? (A(x.latestEnt, 'invoices') || []).map(i => ({d: i.date, v: i.amount}))
+                   : x.key === 'digi' ? (A(x.latestEnt, 'history') || []).map(i => ({d: i.date, v: i.amount})) : [];
+        return rows.filter(r => r.d && r.v != null).sort((a, b) => a.d < b.d ? -1 : 1).slice(-12)
+          .map(r => ({v: r.v, d: new Date(r.d + 'T00:00:00'), t: r.d}));
+      };
+      const P = [retim, aqua, ppc, orange, digi];
+      const todo = [];
+      P.filter(x => x.toPay > 0).sort((a, b) => (a.dueDate || 0) - (b.dueDate || 0)).forEach(x => todo.push(
+        {kind: 'pay', p: x, label: 'Plătește ' + x.name.split(' ')[0], url: x.payUrl, when: x.dueDate, warn: true}));
+      if (aqua.index.open && !aqua.index.sent) todo.push(
+        {kind: 'index', p: aqua, label: 'Trimite index', url: aqua.index.url, when: aqua.index.end, warn: false});
+      const action = todo[0] || null;
+      const totalToPay = P.reduce((s, x) => s + x.toPay, 0);
+
+      const x = {retim, aqua, ppc}[variables.provider] || retim;
+      const go = x.toPay > 0 ? x.payUrl : (x.pdfUrl || x.payUrl);
+
+      const chip = (t, bg, fg) => `<span style="display:inline-block;font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;background:${bg};color:${fg};white-space:nowrap">${t}</span>`;
+      if (!x.connected) return chip('–', 'var(--house-btn, var(--secondary-background-color))', 'var(--house-muted, var(--secondary-text-color))');
+      if (x.toPay > 0) return chip(`${lei(x.toPay)} lei`, x.overdue ? 'rgba(255,138,142,.18)' : 'rgba(232,118,60,.18)', x.overdue ? 'var(--house-bad, var(--error-color))' : 'var(--house-warn, var(--warning-color))');
+      if (x.credit > 0) return chip(`+${lei(x.credit)}`, 'var(--house-accent-soft, rgba(95,211,198,.16))', 'var(--house-accent-text, var(--primary-color))');
+      return chip('Paid <ha-icon icon="mdi:check" style="--mdc-icon-size:14px;vertical-align:-2px"></ha-icon>', 'rgba(127,217,156,.16)', 'var(--house-ok, var(--success-color))');
+      ]]]
