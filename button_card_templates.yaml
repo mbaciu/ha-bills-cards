@@ -40,7 +40,7 @@ bills_agenda:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -48,7 +48,7 @@ bills_agenda:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -102,7 +102,7 @@ bills_agenda:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -110,7 +110,7 @@ bills_agenda:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -196,7 +196,7 @@ bills_agenda:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -204,7 +204,7 @@ bills_agenda:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -277,7 +277,7 @@ bills_agenda:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -285,7 +285,7 @@ bills_agenda:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -345,7 +345,7 @@ bills_agenda:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -353,7 +353,7 @@ bills_agenda:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -438,7 +438,7 @@ bills_utility:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -446,7 +446,7 @@ bills_utility:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -510,7 +510,7 @@ bills_utility:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -518,7 +518,7 @@ bills_utility:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -584,7 +584,7 @@ bills_utility:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -592,7 +592,7 @@ bills_utility:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -656,7 +656,7 @@ bills_utility:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -664,7 +664,7 @@ bills_utility:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -729,7 +729,7 @@ bills_utility:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -737,7 +737,7 @@ bills_utility:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -803,7 +803,7 @@ bills_utility:
         const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
         aqua.what = 'Water';
         const aquaSess = E('aqua_dumbravita_portal_session');
-        aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+        aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
         const win = E('aqua_dumbravita_index_window_open');
         const sent = E('aqua_dumbravita_index_sent_this_month');
         aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -811,7 +811,7 @@ bills_utility:
         if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
         const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
         ppc.what = 'Electricity';
-        ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+        ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
         const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
         orange.what = 'Mobile';
         orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -905,7 +905,7 @@ bills_utility:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -913,7 +913,7 @@ bills_utility:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -990,7 +990,7 @@ bills_utility:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -998,7 +998,7 @@ bills_utility:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -1120,7 +1120,7 @@ bills_utility:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -1128,7 +1128,7 @@ bills_utility:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -1229,7 +1229,7 @@ bills_utility:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -1237,7 +1237,7 @@ bills_utility:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -1326,7 +1326,7 @@ bills_usage:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -1334,7 +1334,7 @@ bills_usage:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -1403,7 +1403,7 @@ bills_usage:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -1411,7 +1411,7 @@ bills_usage:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -1480,7 +1480,7 @@ bills_usage:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -1488,7 +1488,7 @@ bills_usage:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -1560,7 +1560,7 @@ bills_usage:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -1568,7 +1568,7 @@ bills_usage:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -1638,7 +1638,7 @@ bills_usage:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -1646,7 +1646,7 @@ bills_usage:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -1717,7 +1717,7 @@ bills_usage:
         const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
         aqua.what = 'Water';
         const aquaSess = E('aqua_dumbravita_portal_session');
-        aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+        aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
         const win = E('aqua_dumbravita_index_window_open');
         const sent = E('aqua_dumbravita_index_sent_this_month');
         aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -1725,7 +1725,7 @@ bills_usage:
         if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
         const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
         ppc.what = 'Electricity';
-        ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+        ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
         const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
         orange.what = 'Mobile';
         orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -1818,7 +1818,7 @@ bills_usage:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -1826,7 +1826,7 @@ bills_usage:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -1903,7 +1903,7 @@ bills_usage:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -1911,7 +1911,7 @@ bills_usage:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -1990,7 +1990,7 @@ bills_usage:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -1998,7 +1998,7 @@ bills_usage:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -2109,7 +2109,7 @@ bills_year:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -2117,7 +2117,7 @@ bills_year:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -2197,7 +2197,7 @@ bills_row:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -2205,7 +2205,7 @@ bills_row:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -2262,7 +2262,7 @@ bills_row:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -2270,7 +2270,7 @@ bills_row:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -2328,7 +2328,7 @@ bills_row:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -2336,7 +2336,7 @@ bills_row:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -2393,7 +2393,7 @@ bills_row:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -2401,7 +2401,7 @@ bills_row:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -2481,7 +2481,7 @@ bills_row:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -2489,7 +2489,7 @@ bills_row:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -2548,7 +2548,7 @@ bills_row:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -2556,7 +2556,7 @@ bills_row:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
@@ -2626,7 +2626,7 @@ bills_row:
       const aqua = prov('aqua', 'Aqua Dumbrăvița', 'mdi:water', '#5fb8f0', 'aqua_dumbravita');
       aqua.what = 'Water';
       const aquaSess = E('aqua_dumbravita_portal_session');
-      aqua.nextInvoice = minus1(D(A(aquaSess, 'next_read_due')));
+      aqua.nextInvoice = D(A(aquaSess, 'next_invoice_expected')) || minus1(D(A(aquaSess, 'next_read_due')));
       const win = E('aqua_dumbravita_index_window_open');
       const sent = E('aqua_dumbravita_index_sent_this_month');
       aqua.index = {open: !!win && win.state === 'on', sent: !!sent && sent.state === 'on',
@@ -2634,7 +2634,7 @@ bills_row:
       if (!aqua.payUrl) aqua.payUrl = A(win, 'pay_url');
       const ppc = prov('ppc', 'PPC', 'mdi:lightning-bolt', '#ffb07a', 'ppc_energy');
       ppc.what = 'Electricity';
-      ppc.nextInvoice = minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
+      ppc.nextInvoice = D(A(E('ppc_energy_myppc_session'), 'next_invoice_expected')) || minus1(D(A(E('ppc_energy_myppc_session'), 'next_read_due')));
       const orange = prov('orange', 'Orange', 'mdi:cellphone', '#ff7900', 'orange_romania');
       orange.what = 'Mobile';
       orange.nextInvoice = D((E('orange_romania_next_invoice') || {}).state);
