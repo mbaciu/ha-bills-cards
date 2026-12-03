@@ -29,7 +29,9 @@ The waste card also shows the next black-bin / recycling collection when `sensor
 optional, with `input_select.garbage_waste_status` / `garbage_recycle_status` for "out ✓").
 
 ## Install
-1. Install **button-card** (HACS → Frontend).
+1. Install **button-card** (Settings → Marketplace, search "button-card"; HACS → Frontend before 2026.12).
+   These templates themselves are pasted into a dashboard: the Marketplace installs integrations,
+   JavaScript cards, themes and Jinja templates, not button-card YAML.
 2. Dashboard → ⋮ → Edit dashboard → ⋮ → **Raw configuration editor**: add the contents of
    [`button_card_templates.yaml`](button_card_templates.yaml) under `button_card_templates:`.
 3. Add a view from [`bills-view.yaml`](bills-view.yaml) (+ Add view → ⋮ → Edit in YAML), or single cards:
